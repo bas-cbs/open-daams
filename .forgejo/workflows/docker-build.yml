@@ -1,0 +1,40 @@
+name: Build & Push Docker Images
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: docker-build
+    env:
+    steps:
+      - uses: actions/checkout@v7
+      
+      - name: Login forgejo registry
+        env:
+          # To prevent interpolation of variables in the script
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }} 
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }} 
+        run: |
+          echo "${REGISTRY_TOKEN}" | \
+          docker login \
+            -u "${REGISTRY_USER}" \
+            --password-stdin \
+            "${FORGEJO_SERVER_URL#*://}"
+
+      - name: Build & push docker images
+        run: |
+          IMAGE_BASE="${FORGEJO_SERVER_URL#*://}/${{ forgejo.repository }}"
+          RUNNER_NAME="${IMAGE_BASE}/runner"
+          MIGRATE_NAME="${IMAGE_BASE}/migrate"
+
+          docker build --target runner -t "${RUNNER_NAME}" .
+          docker build --target migrate -t "${MIGRATE_NAME}" .
+
+          docker push "${RUNNER_NAME}"
+          docker push "${MIGRATE_NAME}"
+      
+      - name: Logout forgejo registry
+        if: always()
+        run: docker logout "${FORGEJO_SERVER_URL#*://}"
